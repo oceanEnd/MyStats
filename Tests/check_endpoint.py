@@ -5,6 +5,7 @@ import argparse
 import json
 import socket
 import time
+from contextlib import suppress
 
 
 def request(port, *parts):
@@ -14,16 +15,11 @@ def request(port, *parts):
                 time.sleep(0.05)
             connection.sendall(part)
         response = bytearray()
-        while True:
-            try:
-                chunk = connection.recv(8192)
-            except ConnectionResetError:
-                # The Host can cancel a rejected request with unread input.
-                break
-            if not chunk:
-                break
-            response.extend(chunk)
-            assert len(response) <= 70_000
+        # The Host can cancel a rejected request with unread input.
+        with suppress(ConnectionResetError):
+            for chunk in iter(lambda: connection.recv(8192), b""):
+                response.extend(chunk)
+                assert len(response) <= 70_000
         return bytes(response)
 
 
@@ -40,7 +36,7 @@ def check(port):
     assert 0 <= snapshot["cpu"]["utilization"] <= 1
     assert 0 < snapshot["memory"]["used"] <= snapshot["memory"]["total"]
 
-    rejected = [
+    for message in [
         b"POST /snapshot HTTP/1.1\r\n" + host,
         b"GET /unknown HTTP/1.1\r\n" + host,
         get,
@@ -49,8 +45,7 @@ def check(port):
         get + host + b"Origin: https://invalid.example\r\n",
         get + host + b"Transfer-Encoding: chunked\r\n",
         get + host + b"Content-Length: 42\r\n",
-    ]
-    for message in rejected:
+    ]:
         assert request(port, message + b"\r\n").startswith(b"HTTP/1.1 404"), message
 
     prefix = get + host + b"X-Padding: "

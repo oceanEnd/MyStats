@@ -18,8 +18,7 @@ import Foundation
                 fatalError("Wait for MyStats to collect CPU and memory, then try again")
             }
             guard WidgetSnapshotClient.cached() == fresh else { fatalError("Cache mismatch") }
-            let data = try JSONEncoder().encode(fresh)
-            let roundtrip = try JSONDecoder().decode(SystemSnapshot.self, from: data)
+            let roundtrip = try JSONDecoder().decode(SystemSnapshot.self, from: JSONEncoder().encode(fresh))
             precondition(roundtrip == fresh)
             print("PASS URLSession fetch, cache and Codable round-trip")
         }

@@ -15,9 +15,7 @@ bool MSDecodeSMC(uint32_t type, const uint8_t *bytes, size_t size, double *value
 
 // The sampling queue owns the bridge and its diagnostic counters.
 // Opens count successful connections only. No diagnostics are sent over HTTP.
-typedef struct {
-    uint64_t smcOpenAttempts, smcOpens, smcCloses, smcReads;
-} MSSensorAudit;
+typedef struct { uint64_t smcOpenAttempts, smcOpens, smcCloses, smcReads; } MSSensorAudit;
 MSSensorAudit MSGetSensorAudit(void);
 
 #endif

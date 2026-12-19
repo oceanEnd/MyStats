@@ -29,24 +29,24 @@ import Foundation
         precondition(decoded.latestDate == decoded.memory?.sampledAt)
 
         // Start each mutation from the same valid object to isolate the failing field.
-        func rejected(_ mutate: (inout SystemSnapshot) -> Void) -> Bool {
+        func expectInvalid(line: UInt = #line, _ mutate: (inout SystemSnapshot) -> Void) {
             var invalid = decoded
             mutate(&invalid)
-            return !invalid.isValid
+            precondition(!invalid.isValid, line: line)
         }
-        precondition(rejected { $0.version += 1 })
-        precondition(rejected { $0.cpu?.average = .nan })
-        precondition(rejected { $0.cpu?.utilization = -0.1 })
-        precondition(rejected { $0.gpu?.utilization = 1.1 })
-        precondition(rejected { $0.memory?.total = 0 })
-        precondition(rejected { $0.memory?.used = 101 })
-        precondition(rejected { $0.temperature?.cpuCelsius = nil })
-        precondition(rejected { $0.temperature?.gpuCelsius = .infinity })
-        precondition(rejected { $0.temperature?.cpuCelsius = 999 })
-        precondition(rejected { $0.cpu?.sampledAt = Date(timeIntervalSinceReferenceDate: 1e100) })
-        precondition(rejected { $0.memory?.sampledAt = Date(timeIntervalSinceReferenceDate: -.infinity) })
-        precondition(rejected { $0.gpu?.sampledAt = Date(timeIntervalSinceReferenceDate: .nan) })
-        precondition(rejected { $0.temperature?.sampledAt = Date(timeIntervalSinceReferenceDate: -1e100) })
+        expectInvalid { $0.version += 1 }
+        expectInvalid { $0.cpu?.average = .nan }
+        expectInvalid { $0.cpu?.utilization = -0.1 }
+        expectInvalid { $0.gpu?.utilization = 1.1 }
+        expectInvalid { $0.memory?.total = 0 }
+        expectInvalid { $0.memory?.used = 101 }
+        expectInvalid { $0.temperature?.cpuCelsius = nil }
+        expectInvalid { $0.temperature?.gpuCelsius = .infinity }
+        expectInvalid { $0.temperature?.cpuCelsius = 999 }
+        expectInvalid { $0.cpu?.sampledAt = Date(timeIntervalSinceReferenceDate: 1e100) }
+        expectInvalid { $0.memory?.sampledAt = Date(timeIntervalSinceReferenceDate: -.infinity) }
+        expectInvalid { $0.gpu?.sampledAt = Date(timeIntervalSinceReferenceDate: .nan) }
+        expectInvalid { $0.temperature?.sampledAt = Date(timeIntervalSinceReferenceDate: -1e100) }
 
         let placeholder = SystemSnapshot()
         precondition(placeholder.isValid && placeholder.latestDate == nil)

@@ -1,5 +1,6 @@
 #include "SensorBridge.h"
 #include <IOKit/IOKitLib.h>
+#include <libkern/OSByteOrder.h>
 #include <math.h>
 #include <string.h>
 
@@ -7,26 +8,17 @@ static MSSensorAudit audit;
 MSSensorAudit MSGetSensorAudit(void) { return audit; }
 
 // AppleSMC user-client layout. Preserve the ABI on both supported architectures.
-typedef struct { uint8_t major, minor, build, reserved; uint16_t release; } Version;
-typedef struct { uint16_t version, length; uint32_t cpu, gpu, memory; } Limits;
-typedef struct { uint32_t size, type; uint8_t attributes; } KeyInfo;
 typedef struct {
-    uint32_t key;
-    Version version;
-    Limits limits;
-    KeyInfo info;
-    uint8_t result, status, command;
+    uint32_t key, reserved[6], size, type; // Skip the version and power limits.
+    uint8_t attributes[4], result, status, command, padding;
     uint32_t index;
     uint8_t bytes[32];
 } Packet;
+_Static_assert(offsetof(Packet, size) == 28 && offsetof(Packet, type) == 32, "SMC key info mismatch");
+_Static_assert(offsetof(Packet, result) == 40 && offsetof(Packet, command) == 42, "SMC command mismatch");
 _Static_assert(sizeof(Packet) == 80 && offsetof(Packet, bytes) == 48, "SMC ABI mismatch");
 
 enum { kSMCMethod = 2, kReadBytes = 5, kReadKeyInfo = 9 };
-
-static uint32_t code(const char *s) {
-    return ((uint32_t)(uint8_t)s[0] << 24) | ((uint32_t)(uint8_t)s[1] << 16)
-         | ((uint32_t)(uint8_t)s[2] << 8) | (uint8_t)s[3];
-}
 
 uint32_t MSOpenSMC(void) {
     audit.smcOpenAttempts++;
@@ -53,13 +45,13 @@ static bool call(uint32_t connection, const Packet *in, Packet *out) {
 }
 
 static bool supported(uint32_t type, size_t size) {
-    return (size == sizeof(float) && type == code("flt "))
-        || (size == 2 && (type == code("sp78") || type == code("fp88")));
+    return (size == sizeof(float) && type == 'flt ')
+        || (size == 2 && (type == 'sp78' || type == 'fp88'));
 }
 
 bool MSDecodeSMC(uint32_t type, const uint8_t *bytes, size_t size, double *value) {
     if (!bytes || !value || !supported(type, size)) return false;
-    if (type == code("flt ")) {
+    if (type == 'flt ') {
         // flt is a native-endian float. The fixed-point formats are big-endian.
         float f;
         memcpy(&f, bytes, sizeof(f));
@@ -67,7 +59,7 @@ bool MSDecodeSMC(uint32_t type, const uint8_t *bytes, size_t size, double *value
         *value = f;
     } else {
         uint16_t raw = (uint16_t)((bytes[0] << 8) | bytes[1]);
-        *value = (type == code("sp78") ? (int16_t)raw : raw) / 256.0;
+        *value = (type == 'sp78' ? (int16_t)raw : raw) / 256.0;
     }
     return true;
 }
@@ -75,15 +67,11 @@ bool MSDecodeSMC(uint32_t type, const uint8_t *bytes, size_t size, double *value
 bool MSReadSMC(uint32_t connection, const char *key, double *value) {
     if (!connection || !key || strnlen(key, 5) != 4 || !value) return false;
     audit.smcReads++;
-    Packet in = {0}, out = {0};
-    in.key = code(key);
-    in.command = kReadKeyInfo;
-    if (!call(connection, &in, &out)) return false;
-
-    uint32_t type = out.info.type, size = out.info.size;
-    if (!supported(type, size)) return false;
-    in.info.size = size;
+    Packet in = {.command = kReadKeyInfo}, info = {0}, data = {0};
+    memcpy(&in.key, key, sizeof(in.key));
+    in.key = OSSwapBigToHostInt32(in.key);
+    if (!call(connection, &in, &info) || !supported(info.type, info.size)) return false;
+    in.size = info.size;
     in.command = kReadBytes;
-    memset(&out, 0, sizeof(out));
-    return call(connection, &in, &out) && MSDecodeSMC(type, out.bytes, size, value);
+    return call(connection, &in, &data) && MSDecodeSMC(info.type, data.bytes, info.size, value);
 }

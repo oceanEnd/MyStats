@@ -2,58 +2,37 @@ import SwiftUI
 import WidgetKit
 
 struct SnapshotEntry: TimelineEntry {
-    var date: Date
-    var snapshot: SystemSnapshot
-    var cached: Bool
+    var date = Date()
+    var snapshot = SystemSnapshot()
+    var cached = false
 }
 
 struct SnapshotProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SnapshotEntry {
-        SnapshotEntry(date: Date(), snapshot: SystemSnapshot(), cached: false)
-    }
-
-    private func load() async -> SnapshotEntry {
-        if let fresh = await WidgetSnapshotClient.fetch() {
-            return SnapshotEntry(date: Date(), snapshot: fresh, cached: false)
-        }
-        if let saved = WidgetSnapshotClient.cached(), saved.latestDate != nil {
-            return SnapshotEntry(date: Date(), snapshot: saved, cached: true)
-        }
-        return SnapshotEntry(date: Date(), snapshot: SystemSnapshot(), cached: false)
-    }
+    func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry() }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        Task { completion(await load()) }
+        Task {
+            let live = await WidgetSnapshotClient.fetch()
+            let value = live ?? WidgetSnapshotClient.cached() ?? SystemSnapshot()
+            completion(SnapshotEntry(snapshot: value, cached: live == nil && value.latestDate != nil))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
-        Task {
-            let entry = await load()
+        getSnapshot(in: context) { entry in
             completion(Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(30))))
         }
     }
 }
 
-@main
-struct MyStatsWidget: Widget {
-    let kind = "MyStatsSnapshot"
-
+@main struct MyStatsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: SnapshotProvider()) { entry in
-            SnapshotWidgetView(entry: entry)
+        StaticConfiguration(kind: "MyStatsSnapshot", provider: SnapshotProvider()) { entry in
+            SnapshotView(snapshot: entry.snapshot, cached: entry.cached, expanded: true)
+                .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("CPU, GPU and memory")
         .description("See CPU, GPU and memory usage, swap, and optional CPU temperature.")
         .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
-private struct SnapshotWidgetView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: SnapshotEntry
-
-    var body: some View {
-        SnapshotView(snapshot: entry.snapshot, cached: entry.cached, expanded: true, small: family == .systemSmall)
-            .containerBackground(.background, for: .widget)
     }
 }

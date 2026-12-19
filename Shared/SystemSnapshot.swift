@@ -2,6 +2,7 @@ import Foundation
 
 struct SystemSnapshot: Codable, Equatable {
     static let schemaVersion = 1
+    static let defaultPort: UInt16 = 49761
     var version = schemaVersion
     var cpu: CPUReading?
     var memory: MemoryReading?
@@ -11,8 +12,7 @@ struct SystemSnapshot: Codable, Equatable {
     var temperature: TemperatureReading?
 
     struct TemperatureReading: Codable, Equatable {
-        var cpuCelsius: Double?
-        var gpuCelsius: Double?
+        var cpuCelsius, gpuCelsius: Double?
         var sampledAt: Date
 
         static func accepts(_ celsius: Double) -> Bool {
@@ -26,14 +26,12 @@ struct SystemSnapshot: Codable, Equatable {
     }
 
     struct CPUReading: Codable, Equatable {
-        var utilization: Double
-        var average: Double
+        var utilization, average: Double
         var sampledAt: Date
     }
 
     struct MemoryReading: Codable, Equatable {
-        var total: UInt64
-        var used: UInt64
+        var total, used: UInt64
         var swapUsed: UInt64?
         var pressure: Pressure?
         var sampledAt: Date
@@ -42,9 +40,7 @@ struct SystemSnapshot: Codable, Equatable {
     }
 
     enum Pressure: String, Codable {
-        case normal = "Normal"
-        case warning = "Warning"
-        case critical = "Critical"
+        case normal = "Normal", warning = "Warning", critical = "Critical"
     }
 
     /// Only the core CPU and memory measurements establish freshness for the widget.
@@ -56,29 +52,14 @@ struct SystemSnapshot: Codable, Equatable {
     /// Empty snapshots are valid placeholders but do not establish freshness.
     var isValid: Bool {
         guard version == Self.schemaVersion else { return false }
-        let dates = [cpu?.sampledAt, memory?.sampledAt, gpu?.sampledAt, temperature?.sampledAt]
-        for case let date? in dates {
-            guard date.timeIntervalSinceReferenceDate.isFinite,
-                  (Date.distantPast...Date.distantFuture).contains(date) else { return false }
-        }
-        if let cpu {
-            guard (0...1).contains(cpu.utilization), (0...1).contains(cpu.average) else { return false }
-        }
-        if let gpu, !(0...1).contains(gpu.utilization) { return false }
+        let dates = [cpu?.sampledAt, memory?.sampledAt, gpu?.sampledAt, temperature?.sampledAt].compactMap { $0 }
+        let loads = [cpu?.utilization, cpu?.average, gpu?.utilization].compactMap { $0 }
+        guard dates.allSatisfy({ date in
+            date.timeIntervalSinceReferenceDate.isFinite && (Date.distantPast...Date.distantFuture).contains(date)
+        }), loads.allSatisfy((0...1).contains) else { return false }
         if let memory, memory.total == 0 || memory.used > memory.total { return false }
-        if let temperature {
-            let readings = [temperature.cpuCelsius, temperature.gpuCelsius].compactMap { $0 }
-            guard !readings.isEmpty, readings.allSatisfy(TemperatureReading.accepts) else { return false }
-        }
-        return true
-    }
-}
-
-enum SnapshotEndpoint {
-    static let port: UInt16 = 49761
-    static let url = url(port: port)
-
-    static func url(port: UInt16) -> URL {
-        URL(string: "http://127.0.0.1:\(port)/snapshot")!
+        guard let temperature else { return true }
+        let readings = [temperature.cpuCelsius, temperature.gpuCelsius].compactMap { $0 }
+        return !readings.isEmpty && readings.allSatisfy(TemperatureReading.accepts)
     }
 }

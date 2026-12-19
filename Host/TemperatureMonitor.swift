@@ -1,54 +1,27 @@
 import Foundation
 
-final class SMCReader {
-    private let connection: UInt32
-
-    init?() {
-        connection = MSOpenSMC()
-        if connection == 0 { return nil }
-    }
-
-    deinit { MSCloseSMC(connection) }
-
-    func read(_ key: String) -> Double? {
-        var value = 0.0
-        return MSReadSMC(connection, key, &value) ? value : nil
-    }
-}
-
-/// Discover available keys during the first sample. If a channel disappears,
-/// try its original candidate list again on the next scheduled sample.
+/// Discover working keys on the first sample. Retry the full candidate list
+/// if all the previously working sensors in this channel become unavailable.
 struct TemperatureChannel {
     private let candidates: [String]
-    private var active: [String]?
+    private var active: [String] = []
 
-    init(_ candidates: [String]) {
-        self.candidates = candidates
-    }
+    init(_ candidates: [String]) { self.candidates = candidates }
 
     mutating func mean(read: (String) -> Double?) -> Double? {
-        var sum = 0.0
-        var count = 0
-        var available: [String] = []
-        for key in active ?? candidates {
-            guard let value = read(key), SystemSnapshot.TemperatureReading.accepts(value) else { continue }
-            if active == nil { available.append(key) }
-            sum += value
-            count += 1
+        let readings = (active.isEmpty ? candidates : active).compactMap { key -> (key: String, value: Double)? in
+            guard let value = read(key), SystemSnapshot.TemperatureReading.accepts(value) else { return nil }
+            return (key, value)
         }
-        guard count > 0 else {
-            active = nil
-            return nil
-        }
-        if active == nil { active = available }
-        return sum / Double(count)
+        if active.isEmpty || readings.isEmpty { active = readings.map(\.key) }
+        guard !readings.isEmpty else { return nil }
+        return readings.reduce(0) { $0 + $1.value } / Double(readings.count)
     }
 }
 
 final class TemperatureMonitor {
-    private var reader: SMCReader?
-    private var cpu: TemperatureChannel?
-    private var gpu: TemperatureChannel?
+    private var connection: UInt32 = 0
+    private var cpu, gpu: TemperatureChannel?
 
     // Key lists adapted from Stats (Serhiy Mytrovtsiy, MIT).
     // See THIRD_PARTY_NOTICES.md and LICENSES/Stats-MIT.txt.
@@ -77,17 +50,23 @@ final class TemperatureMonitor {
         brand.split(separator: " ").map(String.init).first { keys[$0] != nil }
     }
 
+    deinit { MSCloseSMC(connection) }
+
+    private func read(_ key: String) -> Double? {
+        var value = 0.0
+        return MSReadSMC(connection, key, &value) ? value : nil
+    }
+
     func sample() -> SystemSnapshot.TemperatureReading? {
         guard cpu != nil || gpu != nil else { return nil }
-        if reader == nil { reader = SMCReader() }
-        guard let reader else { return nil }
-        // Arithmetic mean of available physical core/die sensors, excluding
-        // proximity and battery keys. Missing channels do not enter the mean.
-        let cpuCelsius = cpu?.mean(read: reader.read)
-        let gpuCelsius = gpu?.mean(read: reader.read)
+        if connection == 0 { connection = MSOpenSMC() }
+        guard connection != 0 else { return nil }
+        let cpuCelsius = cpu?.mean(read: read)
+        let gpuCelsius = gpu?.mean(read: read)
         guard cpuCelsius != nil || gpuCelsius != nil else {
-            // Reopen a lost connection only on a future sampling tick.
-            self.reader = nil
+            // Retry a lost connection at the next scheduled sample.
+            MSCloseSMC(connection)
+            connection = 0
             return nil
         }
         return .init(cpuCelsius: cpuCelsius, gpuCelsius: gpuCelsius, sampledAt: Date())

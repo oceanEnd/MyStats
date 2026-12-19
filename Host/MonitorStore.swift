@@ -1,132 +1,93 @@
-import Foundation
 import Combine
+import Foundation
 import WidgetKit
 
 final class MonitorStore: ObservableObject {
-    @Published var temperatureEnabled = false {
-        didSet {
-            guard oldValue != temperatureEnabled else { return }
-            defaults.set(temperatureEnabled, forKey: "temperatureEnabled")
-            configureTemperature()
-            requestWidgetReload()
-        }
-    }
-    private var temperatureMonitor: TemperatureMonitor?
-    private var temperatureTimer: DispatchSourceTimer?
     @Published private(set) var snapshot = SystemSnapshot()
     @Published private(set) var status = String(localized: "Starting the local service…")
+    @Published var temperatureEnabled: Bool
+
+    private var preference, temperatureSampling, widgetReload: AnyCancellable?
     private let queue = DispatchQueue(label: "local.mystats.sampling", qos: .utility)
-    private let monitor = SystemMonitor()
-    private let gpuMonitor = GPUMonitor()
     private let server: LocalSnapshotServer
-    private var timers: [DispatchSourceTimer] = []
-    private var visible = false // Accessed only on queue.
-
-    private let defaults: UserDefaults
-    private let servesWidgets: Bool
-    private var pendingWidgetReload: DispatchWorkItem?
-
-    // Startup/settings events only. Allow CPU to obtain a delta first;
-    // coalesce quick toggle changes without tying refresh to sampling timers.
-    private func requestWidgetReload() {
-        guard servesWidgets else { return }
-        pendingWidgetReload?.cancel()
-        let work = DispatchWorkItem { WidgetCenter.shared.reloadTimelines(ofKind: "MyStatsSnapshot") }
-        pendingWidgetReload = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
-    }
+    private let monitor = SystemMonitor()
+    private let gpu = GPUMonitor()
+    private var thermometer: TemperatureMonitor?
+    private var visible = false { didSet { publishIfVisible() } } // Sampling queue only.
+    private enum Metric: TimeInterval { case cpu = 2, memoryAndGPU = 5, temperature = 10 }
+    private var timers: [Metric: DispatchSourceTimer] = [:]
 
     init(defaults: UserDefaults = .standard, serve: Bool = true) {
-        self.defaults = defaults
-        servesWidgets = serve
+        temperatureEnabled = defaults.bool(forKey: "temperatureEnabled")
+        defaults.removeObject(forKey: "powerEnabled") // Obsolete preference.
         server = LocalSnapshotServer(queue: queue)
-        _temperatureEnabled = Published(initialValue: defaults.bool(forKey: "temperatureEnabled"))
-        defaults.removeObject(forKey: "powerEnabled") // Remove the obsolete preference.
-        server.onStatus = { [weak self] status in
-            DispatchQueue.main.async { [weak self] in self?.status = status }
+
+        let changes = $temperatureEnabled.removeDuplicates()
+        preference = changes.dropFirst().sink { defaults.set($0, forKey: "temperatureEnabled") }
+        temperatureSampling = changes.receive(on: queue).sink { [weak self] enabled in
+            guard let self else { return }
+            thermometer = enabled ? TemperatureMonitor() : nil
+            server.snapshot.temperatureEnabled = enabled
+            schedule(.temperature, repeating: enabled) { $0.server.snapshot.temperature = $0.thermometer?.sample() }
         }
-        configureTemperature()
-        requestWidgetReload()
+        if serve {
+            server.onStatus = { [weak self] status in
+                DispatchQueue.main.async { [weak self] in self?.status = status }
+            }
+            // Debounce startup and settings changes, giving CPU time for a delta.
+            widgetReload = changes
+                .debounce(for: .seconds(6), scheduler: DispatchQueue.main)
+                .sink { _ in WidgetCenter.shared.reloadTimelines(ofKind: "MyStatsSnapshot") }
+        }
         queue.async { [self] in
             if serve { server.start() }
-            _ = monitor.sampleCPU()
-            sampleMemoryAndGPU()
-            addTimer(seconds: 2) { [weak self] in
-                guard let self else { return }
-                self.server.snapshot.cpu = self.monitor.sampleCPU()
-                self.publishIfVisible()
+            schedule(.cpu) { $0.server.snapshot.cpu = $0.monitor.sampleCPU() }
+            schedule(.memoryAndGPU) { store in
+                store.server.snapshot.memory = store.monitor.sampleMemory()
+                store.server.snapshot.gpu = store.gpu.sample()
             }
-            addTimer(seconds: 5) { [weak self] in self?.sampleMemoryAndGPU() }
         }
     }
 
-    // Both metrics share a cadence. Publish once and clear unavailable fields so a
-    // fresh CPU timestamp cannot make an old memory measurement appear current.
-    private func sampleMemoryAndGPU() {
-        server.snapshot.memory = monitor.sampleMemory()
-        server.snapshot.gpu = gpuMonitor.sample()
-        publishIfVisible()
-    }
-
-    private func stopTemperature() {
-        temperatureTimer?.cancel()
-        temperatureTimer = nil
-        temperatureMonitor = nil
-        server.snapshot.temperature = nil
-    }
-
-    private func configureTemperature() {
-        let enabled = temperatureEnabled
-        queue.async { [self] in
-            stopTemperature()
-            server.snapshot.temperatureEnabled = enabled
-            if enabled {
-                temperatureMonitor = TemperatureMonitor()
-                server.snapshot.temperature = temperatureMonitor?.sample()
-                let timer = DispatchSource.makeTimerSource(queue: queue)
-                timer.schedule(deadline: .now() + 10, repeating: 10, leeway: .seconds(1))
-                timer.setEventHandler { [weak self] in
-                    guard let self else { return }
-                    self.server.snapshot.temperature = self.temperatureMonitor?.sample()
-                    self.publishIfVisible()
-                }
-                temperatureTimer = timer
-                timer.resume()
-            }
-            publishIfVisible()
+    // Always sample once, even when disabling a metric, so old readings are cleared.
+    private func schedule(_ metric: Metric, repeating: Bool = true, sample: @escaping (MonitorStore) -> Void) {
+        timers.removeValue(forKey: metric)?.cancel()
+        let tick = { [weak self] in
+            guard let self else { return }
+            sample(self)
+            self.publishIfVisible()
         }
+        tick()
+        guard repeating else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        let leeway: DispatchTimeInterval = metric == .temperature ? .seconds(1) : .milliseconds(250)
+        timer.schedule(deadline: .now() + metric.rawValue, repeating: metric.rawValue, leeway: leeway)
+        timer.setEventHandler(handler: tick)
+        timers[metric] = timer
+        timer.resume()
     }
 
     func nativeAudit() -> MSSensorAudit { queue.sync { MSGetSensorAudit() } }
 
     func stop() {
-        pendingWidgetReload?.cancel()
+        preference?.cancel()
+        temperatureSampling?.cancel()
+        widgetReload?.cancel()
         queue.sync {
             server.stop()
-            timers.forEach { $0.cancel() }
+            timers.values.forEach { $0.cancel() }
             timers.removeAll()
-            stopTemperature()
+            thermometer = nil
+            server.snapshot.temperature = nil
         }
     }
 
     func setVisible(_ visible: Bool) {
-        queue.async { [self] in
-            self.visible = visible
-            publishIfVisible()
-        }
+        queue.async { [self] in self.visible = visible }
     }
 
     private func publishIfVisible() {
         guard visible else { return }
-        let value = server.snapshot
-        DispatchQueue.main.async { [weak self] in self?.snapshot = value }
-    }
-
-    private func addTimer(seconds: Int, handler: @escaping () -> Void) {
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + .seconds(seconds), repeating: .seconds(seconds), leeway: .milliseconds(250))
-        timer.setEventHandler(handler: handler)
-        timers.append(timer)
-        timer.resume()
+        DispatchQueue.main.async { [weak self, value = server.snapshot] in self?.snapshot = value }
     }
 }

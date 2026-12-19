@@ -33,49 +33,41 @@ import Foundation
     }
 
     static func testGPU() {
-        precondition(GPUMonitor.utilization(from: 0) == 0)
-        precondition(GPUMonitor.utilization(from: 52.5) == 0.525)
-        precondition(GPUMonitor.utilization(from: 100) == 1)
+        let valid: [(Any, Double)] = [(0, 0), (52.5, 0.525), (100, 1)]
+        for (value, fraction) in valid { precondition(GPUMonitor.utilization(from: value) == fraction) }
         let invalid: [Any?] = [nil, false, true, "10", -1, 101, Double.infinity, Double.nan]
         for value in invalid { precondition(GPUMonitor.utilization(from: value) == nil) }
     }
 
     static func testTemperatureChannel() {
-        precondition(TemperatureMonitor.generation(in: "Apple M1") == "M1")
-        precondition(TemperatureMonitor.generation(in: "Apple M5 Max") == "M5")
-        precondition(TemperatureMonitor.generation(in: "Apple M10") == nil)
-        precondition(TemperatureMonitor.generation(in: "Intel Core") == nil)
+        let chips = [("Apple M1", "M1"), ("Apple M5 Max", "M5"), ("Apple M10", nil), ("Intel Core", nil)]
+        for (brand, chip) in chips { precondition(TemperatureMonitor.generation(in: brand) == chip, brand) }
 
         var channel = TemperatureChannel(["a", "b", "c", "d", "e", "f"])
-        var values: [String: Double] = ["a": 10, "b": 120, "c": .nan, "d": 9, "e": 121]
+        let values: [String: Double] = ["a": 10, "b": 120, "c": .nan, "d": 9, "e": 121]
+        precondition(channel.mean { values[$0] } == 65)
         var reads: [String] = []
-        func read(_ key: String) -> Double? {
+        let cached = channel.mean { key in
             reads.append(key)
-            return values[key]
+            return key == "a" ? 48 : nil
         }
-        precondition(channel.mean(read: read) == 65)
-        reads.removeAll()
-        values = ["a": 48]
-        precondition(channel.mean(read: read) == 48)
-        precondition(reads == ["a", "b"])
-        values = [:]
-        precondition(channel.mean(read: read) == nil)
-        values = ["c": 40]
-        precondition(channel.mean(read: read) == 40)
+        precondition(cached == 48 && reads == ["a", "b"])
+        precondition(channel.mean { _ in nil } == nil)
+        precondition(channel.mean { $0 == "c" ? 40 : nil } == 40)
     }
 
     static func testSMCDecoder() {
-        func decode(_ type: String, _ payload: [UInt8]) -> Double? {
+        let fixtures: [(String, [UInt8], Double?)] = [
+            ("sp78", [0xFF, 0x80], -0.5), ("fp88", [0xFF, 0x80], 255.5),
+            ("flt ", withUnsafeBytes(of: Float(42.5)) { Array($0) }, 42.5),
+            ("flt ", withUnsafeBytes(of: Float.nan) { Array($0) }, nil),
+            ("flt ", [0, 0], nil), ("sp78", [0], nil), ("ui16", [0, 1], nil)
+        ]
+        for (type, payload, expected) in fixtures {
             let code = type.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
             var result = 0.0
-            return MSDecodeSMC(code, payload, payload.count, &result) ? result : nil
+            let actual = MSDecodeSMC(code, payload, payload.count, &result) ? result : nil
+            precondition(actual == expected, "\(type) \(payload)")
         }
-        precondition(decode("sp78", [0xFF, 0x80]) == -0.5)
-        precondition(decode("fp88", [0xFF, 0x80]) == 255.5)
-        precondition(decode("flt ", withUnsafeBytes(of: Float(42.5)) { Array($0) }) == 42.5)
-        precondition(decode("flt ", withUnsafeBytes(of: Float.nan) { Array($0) }) == nil)
-        precondition(decode("flt ", [0, 0]) == nil)
-        precondition(decode("sp78", [0]) == nil)
-        precondition(decode("ui16", [0, 1]) == nil)
     }
 }

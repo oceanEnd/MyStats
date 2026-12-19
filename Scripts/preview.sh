@@ -1,8 +1,6 @@
 #!/bin/bash
 # Render the production views with deterministic fixtures in both supported languages.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+source "$(dirname "$0")/common.sh" || exit 1
 export TZ=UTC
 bundle=build/preview/Render.app/Contents
 binary="$bundle/MacOS/Render"
@@ -11,15 +9,11 @@ cp -R Shared/*.lproj "$bundle/Resources/"
 xcrun swiftc -module-cache-path build/preview/cache \
     Shared/SystemSnapshot.swift Shared/SnapshotView.swift Tools/RenderPreview.swift -o "$binary"
 if (( $# > 0 )); then
-    if (( $# > 2 )) || [[ "$1" == -* ]]; then
-        echo "Usage: $0 [snapshot.json [suffix]]" >&2
-        exit 2
-    fi
+    [[ $# -le 2 && "$1" != -* ]] || fail "Usage: $0 [snapshot.json [suffix]]" 2
     exec "$binary" "$@"
 fi
 
-# Render the Chinese edition under build/ so neither the English README nor
-# the individual English previews are overwritten during a language change.
+# Isolate the Chinese render so only its composite image reaches docs/images.
 (
     cd build/preview
     mkdir -p docs/images build

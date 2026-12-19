@@ -1,16 +1,9 @@
 #!/bin/bash
 # Optional local benchmark. Only stop the child launched by this script.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-binary="$PWD/build/Build/Products/Release/MyStats.app/Contents/MacOS/MyStats"
-if pgrep -x MyStats >/dev/null; then
-    echo "Please quit MyStats before running the comparison." >&2
-    exit 1
-fi
-if [[ ! -x "$binary" ]]; then
-    echo "Build MyStats with ./Scripts/build.sh first." >&2
-    exit 1
-fi
+source "$(dirname "$0")/../Scripts/common.sh" || exit 1
+binary="$app/Contents/MacOS/$name"
+if pgrep -x "$name" >/dev/null; then fail "Please quit MyStats before running the comparison."; fi
+[[ -x "$binary" ]] || fail "Build MyStats with ./Scripts/build.sh first."
 mkdir -p build/diagnostics
 report=$(mktemp -d "$PWD/build/diagnostics/sensors.XXXXXXXX")
 pid=''
