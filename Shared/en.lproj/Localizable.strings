@@ -1,0 +1,27 @@
+/* Menu bar and service */
+"Monitor CPU temperature" = "Monitor CPU temperature";
+"CPU 2s · GPU and memory 5s · Temperature 10s" = "CPU 2s · GPU and memory 5s · Temperature 10s";
+"Right-click your desktop, choose Edit Widgets, then search for MyStats." = "Right-click your desktop, choose Edit Widgets, then search for MyStats.";
+"Quit MyStats" = "Quit MyStats";
+"Starting the local service…" = "Starting the local service…";
+"The local service is running" = "The local service is running";
+"The local port is in use. Quit any other copy of MyStats." = "The local port is in use. Quit any other copy of MyStats.";
+"The local service is unavailable" = "The local service is unavailable";
+
+/* Widget gallery */
+"CPU, GPU and memory" = "CPU, GPU and memory";
+"See CPU, GPU and memory usage, swap, and optional CPU temperature." = "See CPU, GPU and memory usage, swap, and optional CPU temperature.";
+
+/* Measurements */
+"Open MyStats" = "Open MyStats";
+"Waiting for data" = "Waiting for data";
+"Cached" = "Cached";
+"MEMORY" = "MEMORY";
+"Swap" = "Swap";
+"Memory" = "Memory";
+"Memory pressure is normal" = "Memory pressure is normal";
+"Memory pressure is elevated" = "Memory pressure is elevated";
+"Memory pressure is critical" = "Memory pressure is critical";
+"Memory pressure unavailable" = "Memory pressure unavailable";
+"CPU temperature" = "CPU temperature";
+"Unavailable" = "Unavailable";

@@ -1,0 +1,66 @@
+name: MyStats
+options:
+  bundleIdPrefix: local.mystats
+  deploymentTarget:
+    macOS: '14.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '0.4.0'
+    CURRENT_PROJECT_VERSION: '4'
+    CODE_SIGN_IDENTITY: '-'
+    CODE_SIGN_STYLE: Manual
+    MACOSX_DEPLOYMENT_TARGET: '14.0'
+    ENABLE_HARDENED_RUNTIME: YES
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+targets:
+  MyStats:
+    type: application
+    platform: macOS
+    sources:
+      - Host
+      - Shared
+      - path: LICENSES/Stats-MIT.txt
+        buildPhase: resources
+    dependencies:
+      - target: MyStatsWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.mystats.app
+        CODE_SIGN_ENTITLEMENTS: Host/Host.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Host/SensorBridge.h
+    info:
+      path: Host/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleIconFile: AppIcon.icns
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDisplayName: MyStats
+  MyStatsWidget:
+    type: app-extension
+    platform: macOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.mystats.app.widget
+        CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDisplayName: MyStats
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            '127.0.0.1':
+              NSExceptionAllowsInsecureHTTPLoads: true
+schemes:
+  MyStats:
+    build:
+      targets:
+        MyStats: all

@@ -1,0 +1,27 @@
+/* Menu bar and service */
+"Monitor CPU temperature" = "监测 CPU 温度";
+"CPU 2s · GPU and memory 5s · Temperature 10s" = "CPU 2 秒 · GPU 和内存 5 秒 · 温度 10 秒";
+"Right-click your desktop, choose Edit Widgets, then search for MyStats." = "右键点按桌面，选择“编辑小组件”，搜索 MyStats 即可添加小号或中号组件。";
+"Quit MyStats" = "退出 MyStats";
+"Starting the local service…" = "正在启动本机服务…";
+"The local service is running" = "本机服务运行中";
+"The local port is in use. Quit any other copy of MyStats." = "本机端口已被占用，请退出重复运行的 MyStats。";
+"The local service is unavailable" = "本机服务暂不可用";
+
+/* Widget gallery */
+"CPU, GPU and memory" = "CPU、GPU 与内存";
+"See CPU, GPU and memory usage, swap, and optional CPU temperature." = "查看 CPU、GPU 和内存用量、交换空间，以及可选的 CPU 温度。";
+
+/* Measurements */
+"Open MyStats" = "请打开 MyStats";
+"Waiting for data" = "等待数据";
+"Cached" = "缓存";
+"MEMORY" = "内存";
+"Swap" = "交换";
+"Memory" = "内存";
+"Memory pressure is normal" = "内存压力正常";
+"Memory pressure is elevated" = "内存压力偏高";
+"Memory pressure is critical" = "内存压力极高";
+"Memory pressure unavailable" = "内存压力暂不可用";
+"CPU temperature" = "CPU 温度";
+"Unavailable" = "暂不可用";
