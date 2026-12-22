@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    MARKETING_VERSION: '0.4.0'
-    CURRENT_PROJECT_VERSION: '4'
+    MARKETING_VERSION: '0.5.0'
+    CURRENT_PROJECT_VERSION: '5'
     CODE_SIGN_IDENTITY: '-'
     CODE_SIGN_STYLE: Manual
     MACOSX_DEPLOYMENT_TARGET: '14.0'
@@ -24,6 +24,14 @@ targets:
         buildPhase: resources
     dependencies:
       - target: MyStatsWidget
+      - target: MyStatsWidgetCheck
+        embed: true
+        link: false
+        codeSign: true
+        removeHeaders: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.mystats.app
@@ -59,6 +67,15 @@ targets:
           NSExceptionDomains:
             '127.0.0.1':
               NSExceptionAllowsInsecureHTTPLoads: true
+  MyStatsWidgetCheck:
+    type: tool
+    platform: macOS
+    sources: [WidgetCheck]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.mystats.app.widget-check
+        OTHER_CODE_SIGN_FLAGS: "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)"
+        SKIP_INSTALL: YES
 schemes:
   MyStats:
     build:

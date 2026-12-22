@@ -18,7 +18,7 @@ Small and medium widgets follow the system appearance. Open the menu bar panel f
 
 ## Run it
 
-Use a Mac with macOS 14 or newer, a full installation of Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Open Xcode once to finish setup. From the repository root run
+Use a Mac with macOS 14 or newer, a full installation of Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Open Xcode once to finish setup, then run these commands from the repository root.
 
 ```sh
 brew install xcodegen
@@ -27,9 +27,24 @@ brew install xcodegen
 
 Click the bar chart in the menu bar. To add a widget, right-click the desktop, choose **Edit Widgets** and search for **MyStats**. Leave the app running to keep samples current.
 
-For a permanent copy, quit the app and run `./Scripts/install.sh`. The installer atomically replaces MyStats in `~/Applications`, keeping the path available during updates. It attempts to roll back if widget registration fails. Builds use ad hoc signing without a developer team. For a custom Xcode location, set `DEVELOPER_DIR` to its `Contents/Developer` directory.
+To install in `~/Applications`, quit the app and run `./Scripts/install.sh`. The default install adds no login item. Updates replace the app atomically so the path stays available. If widget registration fails, the installer attempts to roll back. Builds use ad hoc signing without a developer team. For a custom Xcode location, set `DEVELOPER_DIR` to its `Contents/Developer` directory.
 
-**Widget missing after a macOS update?** Leave any existing widget in place and run `./Scripts/repair-widget.sh` from the repository root. It checks the installed app first and builds a local copy if needed. It repairs missing registration, respects disabled widgets and leaves your desktop layout and login items alone. If the widget was already removed, add it again from **Edit Widgets** after repair.
+## Optional widget recovery at login
+
+If MyStats disappears from **Edit Widgets** after a macOS update, you can have the app’s bundled helper check the widget registration at login. This requires an installation in `~/Applications`. `./Scripts/run.sh` opens the copy in the build directory.
+
+| Action | Run from the repository root |
+| --- | --- |
+| Install and enable the check | `./Scripts/install.sh --with-widget-login` |
+| Enable it for an installed copy that includes the helper | `./Scripts/widget-login.sh enable` |
+| View the status and last result | `./Scripts/widget-login.sh status` |
+| Disable the check and keep the app | `./Scripts/widget-login.sh disable` |
+
+A per-user LaunchAgent runs the helper when you enable it and at each desktop login. The helper checks again after about 6 seconds, waits another 12 seconds for one final retry if needed, then exits. It does not open the app or read sensor data.
+
+The helper repairs a missing registration only after verifying the app and widget identifiers and signatures. It leaves disabled widgets, debugger selections and other selected copies alone.
+
+**Manual repair**  Leave any existing widget in place and run `./Scripts/repair-widget.sh`. This works even if you skip the login check. The script uses the installed app first and builds a local copy if needed. Both repair methods preserve the desktop layout. If the widget was already removed, add it again from **Edit Widgets** after repair.
 
 ## How the numbers are collected
 

@@ -6,8 +6,11 @@ Start with `./Scripts/verify.sh`. The default suite uses synthetic readings and 
 | --- | --- | --- |
 | CPU ticks, memory or SMC decoding | `Host/` and `Shared/SystemSnapshot.swift` | `./Scripts/test-model.sh` |
 | Local HTTP or widget cache | `Host/LocalSnapshotServer.swift` and `Widget/WidgetSnapshotClient.swift` | `./Scripts/test-bridge.sh` |
+| Widget registration at login | `WidgetCheck/` and `Scripts/widget-login.sh` | `./Scripts/test-widget-login.sh` |
 | Layout or translations | `Shared/SnapshotView.swift` and both language folders | `./Scripts/preview.sh` |
 | Icon | `Tools/RenderIcon.swift` | `xcrun swift Tools/RenderIcon.swift` |
+
+For login recovery changes, test missing registration, disabled widgets and failed queries separately. Only confirmed absence should trigger repair. Keep the offline suite isolated from the user’s LaunchAgents and desktop layout.
 
 Keep the snapshot compatible with v1 caches or provide a migration test. Add a fixture for missing data as well as the normal case. For sensor keys, cite the source and check the terms before including them.
 
