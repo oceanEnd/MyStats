@@ -27,7 +27,9 @@ brew install xcodegen
 
 点击菜单栏的柱状图图标打开面板。右键点按桌面，选择「编辑小组件」，搜索 **MyStats** 即可添加。关闭面板后仍会采样，退出应用后停止。
 
-长期使用时，先退出 MyStats，再执行 `./Scripts/install.sh`。脚本会构建并替换 `~/Applications` 中的 MyStats，随后启动。采用本机临时签名，无需开发者团队。自定义 Xcode 路径时，将 `DEVELOPER_DIR` 指向其 `Contents/Developer` 目录。
+长期使用时，先退出应用，再执行 `./Scripts/install.sh`。安装脚本在 `~/Applications` 中原子替换 MyStats，原路径在更新过程中保持可用。若小组件注册检查失败，脚本会尝试回滚。构建使用本机临时签名，无需开发者团队。自定义 Xcode 路径时，将 `DEVELOPER_DIR` 指向其 `Contents/Developer` 目录。
+
+**系统更新后找不到小组件？** 先保留桌面上的组件，在仓库根目录运行 `./Scripts/repair-widget.sh`。脚本优先检查已安装的应用，未安装时会构建本地版本。它会补回缺失的注册，保留手动禁用状态，不改动桌面布局，也不会添加登录项。如果桌面位置已经被移除，修复后在「编辑小组件」里重新添加。
 
 ## 采样与隐私
 

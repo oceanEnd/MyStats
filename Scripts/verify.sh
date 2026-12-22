@@ -5,4 +5,6 @@ for script in Scripts/*.sh Tools/*.sh; do /bin/bash -n "$script"; done
 plutil -lint Shared/*.lproj/Localizable.strings
 ./Scripts/test-model.sh
 ./Scripts/test-bridge.sh
+./Scripts/test-widget.sh
+./Scripts/test-install.sh
 ./Scripts/build.sh -quiet

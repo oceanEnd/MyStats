@@ -1,6 +1,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 name=MyStats
+identifier=local.mystats.app
+widgetIdentifier=$identifier.widget
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 app="$PWD/build/Build/Products/Release/$name.app"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 

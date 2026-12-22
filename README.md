@@ -27,7 +27,9 @@ brew install xcodegen
 
 Click the bar chart in the menu bar. To add a widget, right-click the desktop, choose **Edit Widgets** and search for **MyStats**. Leave the app running to keep samples current.
 
-For a permanent copy, quit MyStats and run `./Scripts/install.sh`. This builds, replaces the previous MyStats bundle in `~/Applications` and opens it. The local build uses ad hoc signing. No developer team is required. For a custom Xcode location set `DEVELOPER_DIR` to its `Contents/Developer` directory.
+For a permanent copy, quit the app and run `./Scripts/install.sh`. The installer atomically replaces MyStats in `~/Applications`, keeping the path available during updates. It attempts to roll back if widget registration fails. Builds use ad hoc signing without a developer team. For a custom Xcode location, set `DEVELOPER_DIR` to its `Contents/Developer` directory.
+
+**Widget missing after a macOS update?** Leave any existing widget in place and run `./Scripts/repair-widget.sh` from the repository root. It checks the installed app first and builds a local copy if needed. It repairs missing registration, respects disabled widgets and leaves your desktop layout and login items alone. If the widget was already removed, add it again from **Edit Widgets** after repair.
 
 ## How the numbers are collected
 
